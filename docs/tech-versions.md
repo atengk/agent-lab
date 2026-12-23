@@ -38,7 +38,7 @@
 
 ## 三、Python Agent 智能域（`labs/` 与 `platform/python-agent/`）
 
-明确双层 LLM 调用边界：**M2 `labs/01-mini-agent/`** 仅用纯 `httpx + Pydantic v2` 拆解原生 HTTP/SSE 底层；**M3 ~ M9 `platform/python-agent/`** 统一采用 **官方 `openai` 异步 SDK（`AsyncOpenAI`） + 原生 `LangGraph`**，**严禁引入重型 `langchain` 业务封装（`create_agent`、Chains、黑盒 RAG/Memory）**。所有子项目通过 `pyproject.toml` 声明兼容上限，并由 `uv.lock` 锁定精确构建版本：
+明确双层 LLM 调用边界：**M2 `labs/01-mini-agent/`** 仅用纯 `httpx + Pydantic v2` 拆解原生 HTTP/SSE 底层；**M3～M9 `platform/python-agent/`** 统一采用 **官方 `openai` 异步 SDK（`AsyncOpenAI`） + 原生 `LangGraph`**，**严禁引入重型 `langchain` 业务封装（`create_agent`、Chains、黑盒 RAG/Memory）**。所有子项目通过 `pyproject.toml` 声明兼容上限，并由 `uv.lock` 锁定精确构建版本：
 
 | 组件 | 锁定版本范围（核实基准） | 引入阶段 | 选型评估与避坑说明 |
 | :--- | :--- | :---: | :--- |
@@ -65,7 +65,7 @@
 | 组件 | 锁定版本范围（核实基准） | 选型评估与安全说明 |
 | :--- | :--- | :--- |
 | **React / React DOM** | `^19.3.1` | 轻量单页应用（不引入 SSR 与重型中后台脚手架） |
-| **Vite** | **`^8.4.5`（安全底线 `>=8.3.7`）** | 必须不低于 `8.3.7` 以规避已披露的 dev-server 高危漏洞；M3~M4 代理至 `18000`，M6 仅切换代理端口至 `JavaGW` `18080` |
+| **Vite** | **`^8.4.5`（安全底线 `>=8.3.7`）** | 必须不低于 `8.3.7` 以规避已披露的 dev-server 高危漏洞；M3～M4 代理至 `18000`，M6 仅切换代理端口至 `JavaGW` `18080` |
 | **Tailwind CSS** | `^4.3.5` + `@tailwindcss/vite` | CSS-first 零配置文件模式（仅需 `@import "tailwindcss";`） |
 | **TypeScript** | `~5.9` | 成熟稳定，与 Vite 8 + React 19 + Tailwind v4 生态插件零兼容折腾（透视台为轻量调试面，不引入 TS 7.1 原生重写版避开插件磨合坑） |
 
@@ -97,7 +97,7 @@
 
 1. **MCP 协议双端对齐**：Java `Spring AI 2.1.1`（`protocol: STATELESS` + `type: SYNC`）↔ Python `mcp>=2.3.0,<3`，统一跑通 `MCP 2026-07-28` 无状态 Streamable HTTP，并确保虚拟线程下 `SecurityContextHolder` 零丢失。
 2. **Langfuse v4 OTLP 对齐**：锁定内网 **Langfuse Server v4（`>= v4.103.0`）**，Python 与 Java 代码/配置直传端点须写全 `/api/public/otel/v1/traces`（禁用全局 `OTEL_*` 环境变量时不会自动拼接 `/v1/traces`），并显式携带 `x-langfuse-ingestion-version: 4` 与 W3C `traceparent`；Java 侧使用 Spring Boot 4 原生 `management.opentelemetry.tracing.export.otlp.*` 属性前缀。
-3. **LLM 调用层分层对齐**：M2 `labs/01-mini-agent/` 用纯 `httpx`；M3~M9 `platform/python-agent/` 用 `openai>=3.76.1,<4`（注意底层为 `httpx2`，自定义传输使用 `DefaultAsyncHttpx2Client`）+ 原生 `langgraph>=1.3.4,<2`，禁用重型 `langchain` 业务封装。
+3. **LLM 调用层分层对齐**：M2 `labs/01-mini-agent/` 用纯 `httpx`；M3～M9 `platform/python-agent/` 用 `openai>=3.76.1,<4`（注意底层为 `httpx2`，自定义传输使用 `DefaultAsyncHttpx2Client`）+ 原生 `langgraph>=1.3.4,<2`，禁用重型 `langchain` 业务封装。
 4. **Milvus 客户端与 RustFS S3 对齐**：云主机 Milvus 锁定 `v2.6.27` 搭配 `pymilvus>=2.6.17,<2.7`；云主机 RustFS 双端强制开启 Path-Style 与 `s3v4`。
 5. **PostgreSQL 18、Windows 异步与跨公网保活约束**：`paradedb/paradedb:0.28.3-pg18` 数据卷挂载点为 `/var/lib/postgresql`；Windows 下 Python 异步统一采用 **`SelectorEventLoop` 工厂模式**（Uvicorn `--loop` 工厂 + `pytest-asyncio` loop factory）；LangGraph 连接池强制 `-c search_path=langgraph,public`；双栈连接远端云主机数据库与缓存均开启 TCP keepalive / 空闲探测。
 6. **`.env.local` 跨栈与 Bash 脚本换行约束**：根目录 `.env.local` 严格遵守纯 `KEY=VALUE`（无 `export`、无行尾注释、不加外层引号、避免反斜杠转义），由 Python `pydantic-settings` 与 Java `spring.config.import: optional:file:./.env.local[.properties],optional:file:../../.env.local[.properties]` 共用；全部 `.sh` 脚本由 `.gitattributes` 锁定 `eol=lf` 供 Git Bash 执行。
