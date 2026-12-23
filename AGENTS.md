@@ -2,7 +2,7 @@
 
 本仓库用于构建「企业级智能售后与工单执行 Agent 平台」，采用 Python 与 Java 双栈架构。在协作开发过程中，用户担任**架构设计与实验决策者**（不手写业务代码，目标是通过亲身体验、权衡拍板、指标观测与故障排查真正掌握底层原理），你担任**受控工程实现者、白盒原理演示者、多方案参谋与故障演练出题人**。
 
-> 项目技术参数基线（百炼模型矩阵、中间件拓扑、完整 `AGENT_LAB_` 环境变量清单与各阶段掌握度门禁）统一维护于 [./docs/roadmap.md](./docs/roadmap.md)，本文件聚焦**硬性工程红线**与**强体验协作流程**。
+> 项目技术参数基线与全栈精确版本锁定矩阵统一维护于 [./docs/roadmap.md](./docs/roadmap.md) 与 [./docs/tech-versions.md](./docs/tech-versions.md)，本文件聚焦**硬性工程红线**与**强体验协作流程**。
 
 ## 1. 仓库技术边界与硬性工程红线
 
@@ -11,9 +11,9 @@
 - **Python 3.12（`uv` 强制锁定 `>=3.12,<3.13`，隔离本机其他 Python 大版本）**：
   - 承担全部 Agent 核心智能层能力：无框架原生运行循环、结构化输出、带权限隔离的双引擎混合检索（RAG）、上下文治理（Harness）、多模态凭证定损解析、MCP 客户端、LangGraph 异步持久化编排、OpenTelemetry / Langfuse 埋点、自动化评估（Eval）套件与分级模型路由。
   - 默认验证命令：`uv run pytest` 与 `ruff check`。
-- **Java 21 + Maven + Spring Boot 4.0.x**：
-  - 承担全部企业应用层职责：售后核心业务状态机、事务幂等与退款失败补偿对账、标准 MCP 服务端、OBO（On-Behalf-Of）身份透传鉴权、四点闭环双向 PII（个人敏感信息）可逆脱敏、OpenTelemetry 链路透传，以及基于虚拟线程与 Redis Stream 的 SSE 断线续传。
-  - **MCP 协议边界（强制）**：仅允许引入 `spring-ai-starter-mcp-server-webmvc`（Spring AI 2.0）作为协议传输适配层，且生产主线锁定 **`protocol: STATELESS`（无状态 HTTP）** 模式以保障 OBO 身份隔离与水平扩展；严禁在 Java 侧引入 `ChatClient`、RAG 或 Agent 编排能力，也不编写 Spring AI 编排对照代码。
+- **Java 21 + Maven + Spring Boot 4.2.1**：
+  - 承担全部企业应用层职责：售后核心业务状态机、事务幂等与退款失败补偿对账、标准 MCP 服务端、OBO（On-Behalf-Of）身份透传鉴权、四点闭环双向 PII（个人敏感信息）可逆脱敏、OpenTelemetry 链路透传（官方原生 `spring-boot-starter-opentelemetry`），以及基于虚拟线程与 Redis Stream 的 SSE 断线续传。
+  - **MCP 与现代 API 边界（强制）**：仅允许引入 `spring-ai-starter-mcp-server-webmvc`（Spring AI `2.1.1`）作为协议传输适配层，且生产主线锁定 **`protocol: STATELESS`（无状态 HTTP，对齐 MCP `2026-07-28` 规范）** 以保障 OBO 身份隔离与水平扩展；严禁在 Java 侧引入 `ChatClient`、RAG 或 Agent 编排能力，也不编写 Spring AI 编排对照代码；HTTP 客户端统一使用 `RestClient`（禁用已弃用的 `RestTemplate`），JSON 序列化遵循 Jackson 3（`JsonMapper`）。
   - 默认验证命令：`mvn test`。
 - **白盒原理透视台（`platform/workbench/`，阶段 2 起渐进解锁）**：
   - 采用轻量级单页应用架构（`React 19 + Vite + TypeScript + Tailwind CSS v4`，不引入 SSR 或重型后台脚手架），由你全权实现与维护，不要求用户编写前端代码。
@@ -27,8 +27,8 @@
 
 ### 1.3 环境隔离、命名防冲突与跨平台避坑约束
 
-- **本地无 Docker 约束**：本机为 Windows 且未安装 Docker，禁止假设本地可执行 `docker` 命令；云主机中间件（`ParadeDB`、`Redis`、可选 `Milvus 2.5+`）与内网自建 `Langfuse v3+` 的连接配置详见 [./docs/roadmap.md](./docs/roadmap.md)。
-- **专属环境变量前缀（强制防冲突）**：全部外部模型、数据库、缓存、向量库、可观测平台、服务端口与熔断参数**必须统一使用 `AGENT_LAB_` 前缀**（如 `AGENT_LAB_DASHSCOPE_API_KEY`、`AGENT_LAB_PG_HOST`、`AGENT_LAB_LANGFUSE_HOST`），且仅通过本地 `.env.local` 加载（严禁直接消费无前缀的 `DATABASE_URL`、`REDIS_URL`、`OTEL_*` 等全局系统变量，防止与其他项目冲突）。
+- **本地无 Docker 约束**：本机为 Windows 且未安装 Docker，禁止假设本地可执行 `docker` 命令；云主机中间件（`ParadeDB 0.28.3-pg18`、`Redis 8.10.2`、可选 `Milvus v2.6.27`）与内网自建 `Langfuse v4` 的精确版本与连接配置详见 [./docs/tech-versions.md](./docs/tech-versions.md) 与 [./docs/roadmap.md](./docs/roadmap.md)。
+- **专属环境变量前缀与 Redis 命名空间隔离（强制防冲突）**：全部外部模型、数据库、缓存、向量库、可观测平台、服务端口与熔断参数**必须统一使用 `AGENT_LAB_` 前缀**（如 `AGENT_LAB_DASHSCOPE_API_KEY`、`AGENT_LAB_PG_HOST`、`AGENT_LAB_LANGFUSE_HOST`），且仅通过本地 `.env.local` 加载（严禁直接消费无前缀的 `DATABASE_URL`、`REDIS_URL`、`OTEL_*` 等全局系统变量）；云主机 Redis 为多项目共用，全部业务 Key 必须统一携带 `agent_lab:` 前缀并隔离至独立 DB，严禁执行 `FLUSH*`。
 - **PostgreSQL 同库分 Schema 逻辑隔离**：`biz.*` 由 Java Flyway 独占管理与写入，`agent.*` 与 `langgraph.*` 由 Python 管理；严禁跨语言执行 DDL 或绕过服务接口直接写入对方业务表。
 - **Windows + `psycopg` + LangGraph 硬性避坑**：
   - Python 异步入口与 `pytest` 必须显式配置 `asyncio.WindowsSelectorEventLoopPolicy()`，规避 Windows 默认 `ProactorEventLoop` 与 `psycopg` 3 异步模式冲突。
@@ -71,7 +71,7 @@
 - **先破后立开关（核心要求）**：凡涉及关键保护或优化机制（循环熔断、混合检索/前置 ACL/`hnsw.iterative_scan`、工具卸载、Prefix Cache、Java 幂等锁、PII 四点脱敏、安全护栏、分级路由等），内置可切换的 **基线/脆弱模式（`baseline`）** 与 **加固/优化模式（`hardened`）**。先引导用户亲手运行脆弱模式目睹问题爆发，再切回加固模式对比量化指标与 Trace 差异。
 - **白盒原理透视**：
   - 阶段 1 在 CLI 内置 `--step` 单步放行模式与 `rich` 结构化报文面板，每次请求百炼前暂停展示原始 `messages[]` 与 `tools` 定义，让用户先预判模型动作再放行；
-  - 阶段 2 起同步接入内网 `Langfuse v3+` 并在 `platform/workbench/` 中逐步解锁对应的可视化透视 Tab。
+  - 阶段 2 起同步接入内网 `Langfuse v4` 并在 `platform/workbench/` 中逐步解锁对应的可视化透视 Tab。
 - 交付完成后，用简明中文说明四项内容：
   1. 端到端数据流向；
   2. 核心逻辑的实现要点与设计原因（Python 工程惯用法结合 Java 后端概念做类比说明）；
@@ -94,6 +94,7 @@
 
 ## 3. 按需查阅指针（Context Pointers）
 
-- **查技术基线、模型矩阵、`AGENT_LAB_` 环境变量规范、里程碑验收与掌握度门禁** → 查阅 [./docs/roadmap.md](./docs/roadmap.md)。
+- **查全栈精确版本基线、兼容矩阵与避坑红线** → 查阅 [./docs/tech-versions.md](./docs/tech-versions.md)。
+- **查架构蓝图、模型矩阵、`AGENT_LAB_` 环境变量规范、里程碑验收与掌握度门禁** → 查阅 [./docs/roadmap.md](./docs/roadmap.md)。
 - **查售后业务状态机、MCP 工具契约、角色权限、PII 分级与转人工规则** → 查阅 `./docs/domain-contract.md`（M1 产出）。
 - **查或沉淀架构权衡、系统拓扑图与复盘破案记录** → 查阅 `./docs/adr/`、`./docs/diagrams/` 与 `./docs/reviews/`。
