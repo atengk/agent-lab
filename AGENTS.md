@@ -32,7 +32,7 @@
 ### 1.3 环境隔离、命名防冲突与跨平台避坑约束
 
 - **本地无 Docker 约束**：本机为 Windows 且未安装 Docker，禁止假设本地可执行 `docker` 命令；云主机中间件（`ParadeDB PG18`、`Redis 8`、`Milvus 2.6`、`RustFS`）与内网自建 `Langfuse v4` 的精确版本与连接约定详见 [./docs/tech-versions.md](./docs/tech-versions.md) 与 [./docs/roadmap.md](./docs/roadmap.md)。
-- **专属环境变量前缀与跨栈共用 `.env.local`（强制防冲突）**：全部外部模型、数据库、缓存、向量库、对象存储、可观测平台、服务端口与熔断参数**必须统一使用 `AGENT_LAB_` 前缀**，且仅通过根目录 `.env.local` 加载（严禁消费无前缀的 `DATABASE_URL`、`REDIS_URL`、`OTEL_*` 等全局系统变量）。`.env.local` 严格遵守纯 `KEY=VALUE` 格式（无 `export`、无行尾注释），Python 由 `pydantic-settings` 原生读取，Java 由 Spring Boot `spring.config.import: optional:file:../../.env.local[.properties]` 原生共用。云主机 Redis 必须同时隔离独立 DB 与 `agent_lab:` Key 前缀，严禁执行 `FLUSH*`。
+- **专属环境变量前缀与跨栈共用 `.env.local`（强制防冲突）**：全部外部模型、数据库、缓存、向量库、对象存储、可观测平台、服务端口与熔断参数**必须统一使用 `AGENT_LAB_` 前缀**，且仅通过根目录 `.env.local` 加载（严禁消费无前缀的 `DATABASE_URL`、`REDIS_URL`、`OTEL_*` 等全局系统变量）。`.env.local` 严格遵守纯 `KEY=VALUE` 格式（无 `export`、无行尾注释、不加外层引号、避免反斜杠转义），Python 由 `pydantic-settings` 原生读取，Java 由 Spring Boot `spring.config.import: optional:file:./.env.local[.properties],optional:file:../../.env.local[.properties]` 双候选路径原生共用（兼容根目录与模块目录启动）。云主机 Redis 必须同时隔离独立 DB 与 `agent_lab:` Key 前缀，严禁执行 `FLUSH*`。
 - **PostgreSQL 分 Schema 隔离与 RustFS 凭证合规边界**：
   - `biz.*` 由 Java Flyway 独占管理与写入，`agent.*` 与 `langgraph.*` 由 Python 管理；严禁跨语言执行 DDL 或绕过服务接口直写对方业务表。
   - 多模态凭证图片经 `JavaGW` 存入云主机 **RustFS**（双端强制 Path-Style + `s3v4`），**LangGraph State 与 PG 检查点仅存 `asset_id`，严禁写入原始图片字节或 base64**；视觉节点按 `asset_id` 瞬时拉取图片仅用于当次百炼请求且不落入历史消息。文档与实现须明确区分**文本四点闭环零明文 PII**与**视觉面单像素级 PII 的受控合规边界**。
@@ -64,7 +64,7 @@
 
 ## 2. 四步强体验受控协作流程（微实验环推进）
 
-代码实现由你完成，但必须严格按以下四个步骤推进。**重型里程碑（M3、M4、M6、M7、M9）须按 `./docs/roadmap.md` 拆分为 2~3 个独立微实验环（Sub-beats）逐环闭环**，**禁止一次性跨模块生成黑盒代码**，也禁止替用户跑完对照实验并剧透结论，确保用户通过亲身决策、亲手运行、观测指标与故障破案真正掌握核心原理（推进节奏不限周期，以掌握度门禁为准）。
+代码实现由你完成，但必须严格按以下四个步骤推进。**重型里程碑（M2、M3、M4、M6、M7、M9）须按 `./docs/roadmap.md` 拆分为 2~3 个独立微实验环（Sub-beats）逐环闭环**，**禁止一次性跨模块生成黑盒代码**，也禁止替用户跑完对照实验并剧透结论，确保用户通过亲身决策、亲手运行、观测指标与故障破案真正掌握核心原理（推进节奏不限周期，以掌握度门禁为准）。
 
 ### 第一步：原理先验与无剧透架构拍板（Primer & Blind Trade-off Sign-off）
 
@@ -79,7 +79,7 @@
 - **AI 禁代跑对照实验红线（强制）**：你仅负责完成编码并跑通最小范围单元测试/编译验证（确保脚本可执行不报错）；**凡涉及 `baseline` vs `hardened` 对照体验、`--step` 单步预判、白盒透视台交互以及 Bug Hunt 现象复现，严禁你提前替用户运行并总结剧透结果**，必须把可直接复制到 Git Bash 执行的脚本/命令与操作剧本交由用户亲自体验。
 - **白盒原理透视**：
   - 阶段 1 在 CLI 内置 `--step` 单步放行模式与 `rich` 报文面板，每次请求百炼前暂停展示原始 `messages[]` 与 `tools` 定义，让用户先预判模型动作再放行；
-  - M2 末起直连内网 `Langfuse v4`（OTLP/HTTP），M3 起逐步解锁轻量化 `platform/workbench/` 实时控制面。
+  - M2.2 起直连内网 `Langfuse v4`（OTLP/HTTP），M3 起逐步解锁轻量化 `platform/workbench/` 实时控制面。
 - 交付完成后，用简明中文说明五项内容：
   1. 端到端数据流向；
   2. 核心逻辑的实现要点与设计原因（结合 Java 后端概念做类比）；
