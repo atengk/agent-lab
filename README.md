@@ -33,7 +33,7 @@ agent-lab/
 ├── .gitattributes     # 锁定 Bash 脚本等文本文件 LF 换行
 ├── scripts/           # Git Bash 辅助脚本（环境/RTT 自检、一键 Seed/Reset 等）
 ├── docs/              # 研发路线图、版本基线、领域契约、ADR、架构图与复盘记录
-├── labs/              # 长期保留的无框架原生实现参考（纯 httpx 运行循环与极简持久化状态机）
+├── labs/              # 长期保留的独立原理参考（环境探针、纯 httpx 运行循环与极简持久化状态机）
 └── platform/          # 持续增量演进的企业级双栈平台（java-core / python-agent / workbench / infra）
 ```
 

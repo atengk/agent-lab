@@ -110,6 +110,7 @@ agent-lab/
 │   ├── diagrams/                    # .drawio 源文件与导出的高清架构图、状态机与时序图
 │   └── reviews/                     # 各阶段验收结论、Error Analysis、费曼反讲与 Bug Hunt 复盘
 ├── labs/                            # 长期保留的独立可运行原生实现参考（不被框架代码覆盖）
+│   ├── 00-env-probe/                # [M0] 极简独立 uv 工程（httpx + Pydantic v2），百炼五模型基线复验与 RTT 探针
 │   ├── 01-mini-agent/               # [M2] 纯 Python (httpx + Pydantic) 原生运行时与 --step 单步透视
 │   └── 02-mini-checkpoint/          # [M6] 纯 Python + PG JSONB 极简挂起/恢复状态机
 └── platform/                        # 从 M3 起持续增量演进的企业级双栈平台
@@ -171,7 +172,8 @@ AGENT_LAB_S3_FORCE_PATH_STYLE=true
 AGENT_LAB_LANGFUSE_HOST=http://YOUR_INTERNAL_LANGFUSE_HOST:3000
 AGENT_LAB_LANGFUSE_SECRET_KEY=YOUR_LANGFUSE_SECRET_KEY
 AGENT_LAB_LANGFUSE_PROJECT_ID=YOUR_LANGFUSE_PROJECT_ID
-AGENT_LAB_OTEL_ENABLED=true
+# M0～M2.1 默认关闭，待 M2.2 内网 Langfuse v4 就绪后改为 true
+AGENT_LAB_OTEL_ENABLED=false
 
 # === 7. 本地双栈服务端口、安全密钥与熔断预算 ===
 AGENT_LAB_JAVA_PORT=18080
@@ -186,7 +188,7 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
 ### 2. 百炼双层调用架构、思考模式红线与可控压测桩
 
 - **调用层双轨分工**：M2 `labs/01-mini-agent/` 用纯 `httpx` 拆解原生 HTTP/SSE；M3～M9 `platform/python-agent/` 统一使用官方 **`openai` 异步 SDK（`AsyncOpenAI`） + 原生 `LangGraph`**，不自造流式重试轮子，也不引入重型 `langchain` 业务封装。
-- **`enable_thinking` 兼容红线**：对话与视觉调用显式传 `extra_body={"enable_thinking": True/False}`；强制 `tool_choice` 或强 JSON Schema 场景默认 `enable_thinking=False`（M0 实测验证兼容矩阵）；多轮历史中**不回填上轮 `reasoning_content`**（仅推前端与上报 Trace，避免爆窗和击穿前缀缓存）。Rerank 直接锁定 `qwen3.7-text-rerank`（`/compatible-api/v1/reranks` + `instruct`）。
+- **`enable_thinking` 兼容红线**：对话与视觉调用显式传 `extra_body={"enable_thinking": True/False}`；强制 `tool_choice` 或强 JSON Schema 场景默认 `enable_thinking=False`（兼容基线已于 [./tech-versions.md](./tech-versions.md) 实测放行，M0 探针做自动化复验）；多轮历史中**不回填上轮 `reasoning_content`**（仅推前端与上报 Trace，避免爆窗和击穿前缀缓存）。Rerank 直接锁定 `qwen3.7-text-rerank`（`/compatible-api/v1/reranks` + `instruct`）。
 - **真实调用与模拟桩边界**：常规联调、RAG、多模态定损、安全攻防、Eval 与分级路由均直连百炼真实接口并受 `AGENT_LAB_MAX_STEPS` / `AGENT_LAB_MAX_TOKENS_PER_SESSION` / `AGENT_LAB_MAX_COST_CNY_PER_RUN` 熔断保护；极端网络异常模拟（截断 SSE、429、15s 超时）与 M9 **50 并发基础设施压测**通过注入 `httpx` / `openai.DefaultAsyncHttpx2Client`（`httpx2`）本地故障注入与**高保真慢流式模拟桩**执行，避免撞上限流或产生无效账单。
 
 ### 3. 统一结构化 SSE 流式事件协议与冻结路由契约（贯穿 M2～M9）
@@ -225,7 +227,7 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
 
 ### 阶段 0 · M0（入门）：现代 Python Agent 工程评审入门与模型连通验证
 
-- **阶段目标**：从 Java 后端工程师视角建立**阅读、运行、观测与评审现代 Python Agent 工程**的核心认知，落地规范化 `.env.example` 与 Git Bash 检查脚本 `scripts/env-check.sh`，并实测本地直连百炼全部 5 个锁定模型的连通性与特性兼容矩阵（零业务中间件依赖）。
+- **阶段目标**：从 Java 后端工程师视角建立**阅读、运行、观测与评审现代 Python Agent 工程**的核心认知，落地规范化 `.env.example`、`labs/00-env-probe/`（独立 `uv` 工程）与 Git Bash 检查脚本 `scripts/env-check.sh`，自动化复验本地直连百炼全部 5 个锁定模型的连通性、特性兼容基线与网络 RTT 基线（零业务中间件依赖）。
 - **Java ↔ Python 工程概念对照**：
   - `Maven / pom.xml` → `uv` + `pyproject.toml` + `uv.lock`
   - `Spring Boot Web` → `FastAPI` + `uvicorn`（含 Windows `SelectorEventLoop` 工厂）
@@ -233,8 +235,8 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
   - `CompletableFuture / 虚拟线程` → `asyncio` + `httpx.AsyncClient` / `AsyncOpenAI`
   - `JUnit 5 + Mockito` → `pytest` + `pytest-asyncio`
 - **可运行验收与掌握度门禁**：
-  - Git Bash 运行 `scripts/env-check.sh` 验证工具链及 `uv` 锁定 Python 3.12 环境（可选加 `--with-cloud` 提前探测云主机与内网服务 RTT）；
-  - 一键探针通过百炼全部 5 个锁定模型校验：`qwen3.8-flash`（含轻量视觉）、`qwen3.7-plus`、`qwen4-max`（含 `enable_thinking=true/false` 延迟/输出及 `tool_choice` / `response_format` 兼容矩阵实测）、`qwen3.7-text-embedding`（1024 维）、`qwen3.7-text-rerank`（`/compatible-api/v1/reranks`），并记录百炼 RTT 基线；
+  - Git Bash 运行 `scripts/env-check.sh` 验证工具链及 `labs/00-env-probe/`（`uv` 锁定 Python 3.12）环境（可选加 `--with-cloud` 提前探测云主机与内网服务 RTT）；
+  - 一键探针自动化复验百炼全部 5 个锁定模型基线：`qwen3.8-flash`（含轻量视觉）、`qwen3.7-plus`、`qwen4-max`（含 `enable_thinking=true/false` 延迟/输出及 `tool_choice` / `response_format` 兼容基线回归校验）、`qwen3.7-text-embedding`（1024 维）、`qwen3.7-text-rerank`（`/compatible-api/v1/reranks`），并记录百炼 RTT 基线；
   - 你能看懂探针中的 Pydantic 配置映射与 `asyncio` 并发逻辑。
 
 ---
@@ -247,7 +249,7 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
   2. **确定性业务规则**：7 天无理由时效、生鲜/易碎品多模态凭证定损规则（破损等级、理赔比例、运单号核验）、阶梯扣费与运费承担、**高风险退款 HITL 人工审批阈值**（如 ≥ 500 元或高风险标签强制挂起）及挂起恢复后的前置不变量复检规则。
   3. **多轮歧义澄清、合规红线转人工与“难缠买家黄金剧本”**：同名多笔同类订单反问澄清；疑似假货/12315 投诉/高情绪冲突克制不承诺并输出 `handoff_ticket`；定稿 1 条贯穿 M2 → M6 → M8 的**“碎片化带情绪 + 多笔歧义 + 上传面单 + 中途反悔改诉求”难缠买家标准剧本**。
   4. **三角色 RBAC 权限、文本 PII 四点分级与视觉凭证合规边界**：买家（本人订单 + 公开政策，出口看本人明文）、客服（工单池 + 内部手册，出口看掩码 `138****8000`）、主管（全量审批 + 风控红线）；订单号/SKU 不脱敏；明确文本四点脱敏与 RustFS 快递面单像素级 PII 的合规处理策略。
-  5. **统一结构化 SSE 事件协议 Schema**、冻结 `/api/v1/*` 外部接口路由、**身份透传演进约定**（M3～M4 本地开发态角色头 `X-Dev-User-Id` / `X-Dev-Role` → M7 切换标准用户态 JWT 并由 `JavaGW` 清洗外部伪造头），以及**面向 Agent 的结构化工具错误返回契约**（`code` / `retryable` / `hint`，禁止直接向模型裸抛堆栈）。
+  5. **统一结构化 SSE 事件协议 Schema**、冻结 `/api/v1/*` 外部接口路由、**身份透传演进约定**（M3～M6 本地开发态角色头 `X-Dev-User-Id` / `X-Dev-Role`，其中 M5～M6 在 dev profile 下经 `JavaGW` 透传至 Python 与 `/mcp` → M7 切换标准用户态 JWT + OBO JWT 并由 `JavaGW` 强清洗外部伪造的 `X-Dev-*` 头），以及**面向 Agent 的结构化工具错误返回契约**（`code` / `retryable` / `hint`，禁止直接向模型裸抛堆栈）。
 - **掌握度门禁**：领域状态机 Mermaid 图与 `docs/domain-contract.md` 经你逐条拍板定稿。
 
 ---
@@ -308,7 +310,7 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
 
 - **核心任务（Java 21 + Spring Boot `4.2.1`）**：
   1. 在 `ParadeDB` `biz.*` Schema 由 Flyway 初始化真实售后业务表（订单含**乐观锁 `version`**、物流、售后单、退款流水、审批工单、补偿对账任务表、`evidence_assets` 凭证元数据表与 **`agent_audit_log` 决策审计表**），扩展 `scripts/seed-reset.sh` 覆盖 `biz.*`。
-  2. 仅引入 **`spring-ai-starter-mcp-server-webmvc`**，同时锁定 **`protocol: STATELESS`** 与 **`type: SYNC`**（并做 `STREAMABLE` 有状态 vs `STATELESS` 无状态对照体验）；配置双 `SecurityFilterChain` 骨架并预留 `/mcp` 的 `Authorization` Header 透传解析钩子。
+  2. 仅引入 **`spring-ai-starter-mcp-server-webmvc`**，同时锁定 **`protocol: STATELESS`** 与 **`type: SYNC`**（并做 `STREAMABLE` 有状态 vs `STATELESS` 无状态对照体验）；配置双 `SecurityFilterChain` 骨架（dev profile 暂承接 `X-Dev-*` 角色头，预留 `/mcp` 的 `Authorization` Header OBO JWT 解析钩子）。
   3. **MCP 协议原语、粒度与面向模型的错误契约**：体验 `@McpTool` 与 `@McpResource`（领域枚举/费率元数据）边界；对比 15 个细粒度 CRUD vs 粗粒度业务语义工具；全面落地**面向模型的结构化错误码（`code`/`retryable`/`hint`）**替代裸 500 堆栈。
   4. **写操作服务端硬防线（永不信任模型算术与单次调用）**：退款金额服务端二次复算；Redis 分布式锁 + DB 唯一幂等键双重防重（内置 `baseline` 关闭幂等锁对照并发重复打款）；订单乐观锁防并发改写；模拟支付超时触发 **`REFUND_PENDING_RECONCILE` → 异步重试 → 人工兜底队列**补偿闭环。
   5. **Bug Hunt 破案与费曼反讲**：演练典型 Java 并发幂等生产故障（如 `@Transactional` 与 Redis 锁边界写反导致“锁先释放、事务未提交”引发并发穿透），完成 **Bug Hunt 破案** + **3 分钟费曼反讲**。
@@ -390,7 +392,7 @@ AGENT_LAB_MAX_COST_CNY_PER_RUN=20.0
 
 | 里程碑 | 所属阶段 | 微实验环 | 核心可运行验收标准 | 掌握度门禁（亲跑体验 · Bug Hunt · 费曼反讲） | 阶段交付文档 | 状态 |
 | :--- | :--- | :---: | :--- | :--- | :--- | :---: |
-| **M0** | 阶段 0 | — | `uv` 锁定 Python 3.12，`.env.example` 与 `scripts/env-check.sh`（支持 `--with-cloud`）落地，百炼 5 模型全量探针 + `enable_thinking` 兼容矩阵与 RTT 基线通过 | 读懂 Python 异步与 Pydantic 配置映射，掌握 `enable_thinking` 兼容边界 | — | [ ] |
+| **M0** | 阶段 0 | — | `labs/00-env-probe/`（`uv` 锁定 Python 3.12）、`.env.example` 与 `scripts/env-check.sh`（支持 `--with-cloud`）落地，百炼 5 模型全量探针自动复验与 RTT 基线记录通过 | 读懂 Python 异步与 Pydantic 配置映射，掌握 `enable_thinking` 兼容边界 | — | [ ] |
 | **M1** | 阶段 0.5 | — | `docs/domain-contract.md` 定稿（状态机/乐观锁/审计表/错误码、定损/HITL、难缠买家剧本、RBAC/PII/视觉边界、冻结 `/api/v1/*`、开发头→JWT 演进与 SSE） | 逐条无剧透拍板业务不变量、工具契约与脱敏边界，形成全周期唯一事实来源 | 领域契约 + 状态机图 | [ ] |
 | **M2** | 阶段 1 | M2.1～M2.2 | `labs/01-mini-agent/`（纯 `httpx` + 外置 Prompt/Tool）跑通只读闭环、结构化输出对比、故障注入并直连内网 Langfuse v4 | 亲跑 `--step` 预判、修改外置工具描述对照、`baseline` 失控、Bug Hunt 与费曼反讲 | ADR + 时序图 + 复盘 | [ ] |
 | **M3** | 阶段 2 | M3.1～M3.3 | 切入官方 `openai` SDK；ParadeDB（`USING bm25` + `iterative_scan` + SQL ACL）+ `qwen3.7-text-rerank` + M3.2 Milvus 对照 + `seed-reset.sh` + 控制面 Tab 1 | 亲测双引擎召回/延迟/双写一致性差异、改政策语料观察打分、越权零召回、Bug Hunt 与反讲 | 双引擎选型 ADR + 数据流图 | [ ] |
