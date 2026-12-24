@@ -2,7 +2,7 @@
 
 本文件作为 `agent-lab` 仓库全部编程语言、框架、核心依赖、中间件与模型接口的**唯一版本权威事实来源**。所有子项目初始化（`pom.xml`、`pyproject.toml`、`package.json`）及后续版本升级均须先在此评审锁定，再同步落地到代码配置；`README.md` 与 `AGENTS.md` 仅引用大版本代次，补丁号由本文件单点维护。
 
-> 核查基准日期：`2026-12-23`。锁定原则：**主干跟进官方最新稳定代次，跨栈协议强制版本对齐，含 C/Rust 原生扩展或高耦合中间件按实机环境保守锁稳**。
+> 核查基准日期：`2026-12-24`。锁定原则：**主干跟进官方最新稳定代次，跨栈协议强制版本对齐，含 C/Rust 原生扩展或高耦合中间件按实机环境保守锁稳**。
 
 ---
 
@@ -83,13 +83,13 @@
 
 ---
 
-## 六、阿里云百炼模型基线（全线锁定 5 个模型 · 零过渡零降级）
+## 六、阿里云百炼模型基线（全线锁定 5 个模型 · 已实测放行）
 
-| 能力维度 | 锁定模型 | 接入协议与基线配置 |
+| 能力维度 | 锁定模型 | 接入协议与实测基线配置 |
 | :--- | :--- | :--- |
-| **对话与多模态视觉** | `qwen3.8-flash`（轻量高速 + 视觉）<br>`qwen3.7-plus`（均衡主力 + M9 中档）<br>`qwen4-max`（旗舰裁决 + 高精视觉 + Eval 裁判） | `/compatible-mode/v1`（统一走 `Chat Completions` 协议）；必须显式控制 `enable_thinking`（强制 `tool_choice` 或强 JSON Schema 场景默认设为 `false`，并在 M0 实测验证兼容矩阵；多轮历史不回填上轮 `reasoning_content`） |
-| **文本向量（Embedding）** | `qwen3.7-text-embedding`（128K 上下文） | `/compatible-mode/v1/embeddings`；原生锁定 `1024` 维 |
-| **检索重排（Rerank）** | `qwen3.7-text-rerank` | `/compatible-api/v1/reranks`（支持 `instruct` 指令）；通过 `httpx` 单一协议直连 |
+| **对话与多模态视觉** | `qwen3.8-flash`（轻量高速 + 视觉）<br>`qwen3.7-plus`（均衡主力 + 视觉 + M9 中档）<br>`qwen4-max`（旗舰裁决 + 高精视觉 + Eval 裁判） | `/compatible-mode/v1`（`Chat Completions`）；三款均已实测原生支持视觉，且兼容 `enable_thinking=true/false` 搭配 `tool_choice="required"` 与强 JSON Schema（因 `qwen3.7-plus` 强 Schema 开思考延迟显著放大，强制工具与强 Schema 仍默认 `false`）；多轮历史不回填上轮 `reasoning_content` |
+| **文本向量（Embedding）** | `qwen3.7-text-embedding`（128K 上下文） | `/compatible-mode/v1/embeddings`；实测原生默认即 `1024` 维 |
+| **检索重排（Rerank）** | `qwen3.7-text-rerank` | `/compatible-api/v1/reranks`；实测支持 `instruct` 指令，通过 `httpx` 单一协议直连 |
 
 ---
 
